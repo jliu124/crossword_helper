@@ -264,6 +264,55 @@ function shuffle(array) {
 }
 
 /**
+ * Calculates connectivity score for each word based on shared letters with other words.
+ * Words with more shared letters can create more intersections.
+ * @param {string[]} words - List of words
+ * @returns {string[]} - Words sorted by connectivity (highest first)
+ */
+function sortByConnectivity(words) {
+  // Build letter-to-words index
+  const letterIndex = {};
+  for (const word of words) {
+    const uniqueLetters = new Set(word);
+    for (const letter of uniqueLetters) {
+      if (!letterIndex[letter]) {
+        letterIndex[letter] = new Set();
+      }
+      letterIndex[letter].add(word);
+    }
+  }
+
+  // Score each word by how many OTHER words it can connect with
+  const scores = words.map(word => {
+    const uniqueLetters = new Set(word);
+    const connectableWords = new Set();
+
+    for (const letter of uniqueLetters) {
+      for (const otherWord of letterIndex[letter]) {
+        if (otherWord !== word) {
+          connectableWords.add(otherWord);
+        }
+      }
+    }
+
+    // Score = number of words it can connect with, weighted by word length
+    // Longer words that connect to many others are most valuable
+    return {
+      word,
+      connectivity: connectableWords.size,
+      length: word.length,
+      // Combined score: connectivity is primary, length breaks ties
+      score: connectableWords.size * 1000 + word.length
+    };
+  });
+
+  // Sort by score descending
+  scores.sort((a, b) => b.score - a.score);
+
+  return scores.map(s => s.word);
+}
+
+/**
  * Generates a crossword from a list of words
  * @param {string[]} words - List of words to place
  * @param {number} width - Grid width
@@ -276,24 +325,23 @@ export function generateCrossword(words, width, height) {
     .map(w => w.toUpperCase().trim())
     .filter(w => w.length > 0);
 
-  // Sort by length (longest first) as primary ordering
-  const sortedByLength = [...cleanedWords].sort((a, b) => b.length - a.length);
+  // Primary strategy: Sort by connectivity (words that share letters with many others first)
+  const sortedByConnectivity = sortByConnectivity(cleanedWords);
 
   let bestResult = null;
 
-  // Strategy 1: Longest first, horizontal start
-  const result1 = attemptPlacement(sortedByLength, width, height, true);
+  // Strategy 1: Connectivity-based ordering, horizontal start (most likely to succeed)
+  const result1 = attemptPlacement(sortedByConnectivity, width, height, true);
   if (!bestResult || result1.placements.length > bestResult.placements.length) {
     bestResult = result1;
   }
 
-  // If all words placed, return early
   if (bestResult.unplacedWords.length === 0) {
     return bestResult;
   }
 
-  // Strategy 2: Longest first, vertical start
-  const result2 = attemptPlacement(sortedByLength, width, height, false);
+  // Strategy 2: Connectivity-based ordering, vertical start
+  const result2 = attemptPlacement(sortedByConnectivity, width, height, false);
   if (result2.placements.length > bestResult.placements.length) {
     bestResult = result2;
   }
@@ -302,22 +350,50 @@ export function generateCrossword(words, width, height) {
     return bestResult;
   }
 
-  // Strategy 3-6: Try different orderings with shuffled words
-  // Put shorter words first sometimes - they have more flexibility
-  const sortedByLengthAsc = [...cleanedWords].sort((a, b) => a.length - b.length);
+  // Strategy 3-4: Fallback to length-based ordering
+  const sortedByLength = [...cleanedWords].sort((a, b) => b.length - a.length);
 
-  const result3 = attemptPlacement(sortedByLengthAsc, width, height, true);
+  const result3 = attemptPlacement(sortedByLength, width, height, true);
   if (result3.placements.length > bestResult.placements.length) {
     bestResult = result3;
   }
 
-  const result4 = attemptPlacement(sortedByLengthAsc, width, height, false);
+  if (bestResult.unplacedWords.length === 0) {
+    return bestResult;
+  }
+
+  const result4 = attemptPlacement(sortedByLength, width, height, false);
   if (result4.placements.length > bestResult.placements.length) {
     bestResult = result4;
   }
 
-  // Strategy 5-8: Random shuffles
-  for (let i = 0; i < 4; i++) {
+  if (bestResult.unplacedWords.length === 0) {
+    return bestResult;
+  }
+
+  // Strategy 5-6: Try shortest first (more flexible placement)
+  const sortedByLengthAsc = [...cleanedWords].sort((a, b) => a.length - b.length);
+
+  const result5 = attemptPlacement(sortedByLengthAsc, width, height, true);
+  if (result5.placements.length > bestResult.placements.length) {
+    bestResult = result5;
+  }
+
+  if (bestResult.unplacedWords.length === 0) {
+    return bestResult;
+  }
+
+  const result6 = attemptPlacement(sortedByLengthAsc, width, height, false);
+  if (result6.placements.length > bestResult.placements.length) {
+    bestResult = result6;
+  }
+
+  if (bestResult.unplacedWords.length === 0) {
+    return bestResult;
+  }
+
+  // Strategy 7-8: Random shuffles as last resort
+  for (let i = 0; i < 2; i++) {
     const shuffled = shuffle(cleanedWords);
     const resultH = attemptPlacement(shuffled, width, height, true);
     if (resultH.placements.length > bestResult.placements.length) {
