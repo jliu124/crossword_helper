@@ -465,7 +465,7 @@ function ExportPanel({
     if (showModal && cachedCanvases) {
       generatePreview();
     }
-  }, [showModal, cachedCanvases, pdfSettings, filename]);
+  }, [showModal, cachedCanvases, generatePreview]);
 
   // Cleanup on modal close
   const handleCloseModal = () => {
