@@ -448,7 +448,7 @@ main {
   gap: 10px;
 }
 
-.export-panel button {
+.export-panel > .export-buttons > button {
   flex: 1 1 calc(50% - 5px);
   padding: 10px;
   background-color: #27ae60;
@@ -460,11 +460,11 @@ main {
   transition: background-color 0.2s;
 }
 
-.export-panel button:hover:not(:disabled) {
+.export-panel > .export-buttons > button:hover:not(:disabled) {
   background-color: #219a52;
 }
 
-.export-panel button:disabled {
+.export-panel > .export-buttons > button:disabled {
   background-color: #bdc3c7;
   cursor: not-allowed;
 }
@@ -510,15 +510,18 @@ main {
 .pdf-modal-header .close-btn {
   background: none;
   border: none;
-  font-size: 1.5rem;
+  font-size: 1.8rem;
   cursor: pointer;
   color: #666;
-  padding: 0;
+  padding: 5px 10px;
   line-height: 1;
+  border-radius: 4px;
+  transition: background 0.2s, color 0.2s;
 }
 
 .pdf-modal-header .close-btn:hover {
   color: #333;
+  background: #f0f0f0;
 }
 
 .pdf-modal-content {
