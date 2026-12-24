@@ -334,14 +334,20 @@ function ExportPanel({
       }
     };
 
-    const clueStartY = isSideBySide ? 25 : (25 + imgHeight + 5);
+    // For stacked layout, clues go below grid using full width
+    // For side-by-side, clues go next to grid using remaining width
+    const clueStartY = isSideBySide ? 25 : (20 + imgHeight + 5);
+
+    // Build clue text
     const acrossRenderText = ({ number, word }) => `${number}. ${clues.across[word] || ''}`;
     const downRenderText = ({ number, word }) => `${number}. ${clues.down[word] || ''}`;
 
     const acrossClues = buildClueItems(uniqueAcross, 'Across', acrossRenderText);
     const downClues = buildClueItems(uniqueDown, 'Down', downRenderText);
     const allClues = [...acrossClues, ...downClues];
-    const cluesResult = calculateAllCluesHeight(allClues, clueStartY);
+
+    // Check if clues fit on same page as grid
+    const cluesResult = calculateAllCluesHeight(allClues, clueStartY, clueAreaWidth);
 
     // Puzzle page
     pdf.setFontSize(16);
@@ -349,18 +355,14 @@ function ExportPanel({
     pdf.addImage(emptyImgData, 'PNG', imgX, 20, imgWidth, imgHeight);
 
     if (cluesResult.fits) {
-      renderAllClues(allClues, clueStartY);
+      // Render clues on same page as grid
+      renderAllClues(allClues, clueStartY, clueStartX, clueAreaWidth);
     } else {
-      // Render on separate full-width pages
+      // Render all clues together on a new full-width page
       pdf.addPage();
       pdf.setFontSize(14);
-      pdf.text('Across', pageWidth / 2, 12, { align: 'center' });
-      renderAllClues(acrossClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X, fullPageClueWidth);
-
-      pdf.addPage();
-      pdf.setFontSize(14);
-      pdf.text('Down', pageWidth / 2, 12, { align: 'center' });
-      renderAllClues(downClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X, fullPageClueWidth);
+      pdf.text('Clues', pageWidth / 2, 12, { align: 'center' });
+      renderAllClues(allClues, PAGE_MARGIN_Y + 5, PAGE_MARGIN_X, fullPageClueWidth);
     }
 
     // Answer Key page
@@ -375,21 +377,17 @@ function ExportPanel({
     const answerAcrossClues = buildClueItems(uniqueAcross, 'Across', answerAcrossRenderText);
     const answerDownClues = buildClueItems(uniqueDown, 'Down', answerDownRenderText);
     const answerAllClues = [...answerAcrossClues, ...answerDownClues];
-    const answerCluesResult = calculateAllCluesHeight(answerAllClues, clueStartY);
+    const answerCluesResult = calculateAllCluesHeight(answerAllClues, clueStartY, clueAreaWidth);
 
     if (answerCluesResult.fits) {
-      renderAllClues(answerAllClues, clueStartY);
+      // Render answers on same page as grid
+      renderAllClues(answerAllClues, clueStartY, clueStartX, clueAreaWidth);
     } else {
-      // Render on separate full-width pages
+      // Render all answers together on a new full-width page
       pdf.addPage();
       pdf.setFontSize(14);
-      pdf.text('Across Answers', pageWidth / 2, 12, { align: 'center' });
-      renderAllClues(answerAcrossClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X, fullPageClueWidth);
-
-      pdf.addPage();
-      pdf.setFontSize(14);
-      pdf.text('Down Answers', pageWidth / 2, 12, { align: 'center' });
-      renderAllClues(answerDownClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X, fullPageClueWidth);
+      pdf.text('Answers', pageWidth / 2, 12, { align: 'center' });
+      renderAllClues(answerAllClues, PAGE_MARGIN_Y + 5, PAGE_MARGIN_X, fullPageClueWidth);
     }
 
     return pdf;
