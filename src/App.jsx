@@ -36,7 +36,8 @@ function App() {
     layout: 'stacked',      // 'stacked' | 'side-by-side'
     gridScale: 80,          // 30-100 percent
     fontSize: 'medium',     // 'small' | 'medium' | 'large'
-    clueColumns: 3          // 1-4
+    clueColumns: 3,         // 1-4
+    cluesOnSamePage: true   // true = try to fit on same page, false = always separate
   });
 
   // Ref for grid export

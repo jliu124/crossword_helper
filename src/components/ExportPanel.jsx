@@ -200,6 +200,7 @@ function ExportPanel({
     const gridScale = (pdfSettings?.gridScale || 80) / 100;
     const fontSizeSetting = pdfSettings?.fontSize || 'medium';
     const numColumns = pdfSettings?.clueColumns || 3;
+    const cluesOnSamePage = pdfSettings?.cluesOnSamePage !== false;
 
     // Font sizes based on setting
     const fontSizeMap = { small: 7, medium: 9, large: 11 };
@@ -219,7 +220,7 @@ function ExportPanel({
     let imgWidth, imgHeight, imgX, clueStartX, clueAreaWidth;
 
     if (isSideBySide) {
-      const gridAreaWidth = (pageWidth - PAGE_MARGIN_X * 2) * 0.45 * gridScale;
+      const gridAreaWidth = (pageWidth - PAGE_MARGIN_X * 2) * 0.5 * gridScale;
       imgWidth = Math.min(gridAreaWidth, (pageHeight - 40) * aspect);
       imgHeight = imgWidth / aspect;
       imgX = PAGE_MARGIN_X;
@@ -227,7 +228,8 @@ function ExportPanel({
       clueAreaWidth = pageWidth - clueStartX - PAGE_MARGIN_X;
     } else {
       const maxWidth = (pageWidth - 20) * gridScale;
-      const maxHeight = (pageHeight - 40) * 0.5;
+      // If clues on same page, limit grid height to leave room; otherwise use more space
+      const maxHeight = cluesOnSamePage ? (pageHeight - 40) * 0.55 : (pageHeight - 40) * 0.85;
       imgWidth = maxWidth;
       imgHeight = imgWidth / aspect;
       if (imgHeight > maxHeight) {
@@ -346,15 +348,17 @@ function ExportPanel({
     const downClues = buildClueItems(uniqueDown, 'Down', downRenderText);
     const allClues = [...acrossClues, ...downClues];
 
-    // Check if clues fit on same page as grid
-    const cluesResult = calculateAllCluesHeight(allClues, clueStartY, clueAreaWidth);
+    // Check if clues fit on same page as grid (only if setting enabled)
+    const cluesResult = cluesOnSamePage
+      ? calculateAllCluesHeight(allClues, clueStartY, clueAreaWidth)
+      : { fits: false };
 
     // Puzzle page
     pdf.setFontSize(16);
     pdf.text(filename, pageWidth / 2, 12, { align: 'center' });
     pdf.addImage(emptyImgData, 'PNG', imgX, 20, imgWidth, imgHeight);
 
-    if (cluesResult.fits) {
+    if (cluesOnSamePage && cluesResult.fits) {
       // Render clues on same page as grid
       renderAllClues(allClues, clueStartY, clueStartX, clueAreaWidth);
     } else {
@@ -377,9 +381,11 @@ function ExportPanel({
     const answerAcrossClues = buildClueItems(uniqueAcross, 'Across', answerAcrossRenderText);
     const answerDownClues = buildClueItems(uniqueDown, 'Down', answerDownRenderText);
     const answerAllClues = [...answerAcrossClues, ...answerDownClues];
-    const answerCluesResult = calculateAllCluesHeight(answerAllClues, clueStartY, clueAreaWidth);
+    const answerCluesResult = cluesOnSamePage
+      ? calculateAllCluesHeight(answerAllClues, clueStartY, clueAreaWidth)
+      : { fits: false };
 
-    if (answerCluesResult.fits) {
+    if (cluesOnSamePage && answerCluesResult.fits) {
       // Render answers on same page as grid
       renderAllClues(answerAllClues, clueStartY, clueStartX, clueAreaWidth);
     } else {
@@ -592,6 +598,15 @@ function ExportPanel({
                     <option value="3">3</option>
                     <option value="4">4</option>
                   </select>
+                </label>
+
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={pdfSettings?.cluesOnSamePage !== false}
+                    onChange={(e) => updateSetting('cluesOnSamePage', e.target.checked)}
+                  />
+                  Clues on same page
                 </label>
 
                 <button
