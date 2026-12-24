@@ -196,11 +196,11 @@ function ExportPanel({
     const pageHeight = pdf.internal.pageSize.getHeight();
 
     // Get settings with defaults
-    const layout = pdfSettings?.layout || 'stacked';
+    const layout = pdfSettings?.layout || 'same-page';
     const gridScale = (pdfSettings?.gridScale || 80) / 100;
     const fontSizeSetting = pdfSettings?.fontSize || 'medium';
     const numColumns = pdfSettings?.clueColumns || 3;
-    const cluesOnSamePage = pdfSettings?.cluesOnSamePage !== false;
+    const cluesOnSamePage = layout === 'same-page';
 
     // Font sizes based on setting
     const fontSizeMap = { small: 7, medium: 9, large: 11 };
@@ -214,32 +214,22 @@ function ExportPanel({
     const PAGE_BOTTOM = 285;
     const COLUMN_GAP = 4;
 
-    const isSideBySide = layout === 'side-by-side';
     const aspect = emptyCanvas.width / emptyCanvas.height;
 
-    let imgWidth, imgHeight, imgX, clueStartX, clueAreaWidth;
+    // Grid sizing - larger when clues are on separate page
+    const maxWidth = (pageWidth - 20) * gridScale;
+    const maxHeight = cluesOnSamePage ? (pageHeight - 40) * 0.55 : (pageHeight - 40) * 0.9;
 
-    if (isSideBySide) {
-      const gridAreaWidth = (pageWidth - PAGE_MARGIN_X * 2) * 0.5 * gridScale;
-      imgWidth = Math.min(gridAreaWidth, (pageHeight - 40) * aspect);
-      imgHeight = imgWidth / aspect;
-      imgX = PAGE_MARGIN_X;
-      clueStartX = PAGE_MARGIN_X + imgWidth + 5;
-      clueAreaWidth = pageWidth - clueStartX - PAGE_MARGIN_X;
-    } else {
-      const maxWidth = (pageWidth - 20) * gridScale;
-      // If clues on same page, limit grid height to leave room; otherwise use more space
-      const maxHeight = cluesOnSamePage ? (pageHeight - 40) * 0.55 : (pageHeight - 40) * 0.85;
-      imgWidth = maxWidth;
-      imgHeight = imgWidth / aspect;
-      if (imgHeight > maxHeight) {
-        imgHeight = maxHeight;
-        imgWidth = imgHeight * aspect;
-      }
-      imgX = (pageWidth - imgWidth) / 2;
-      clueStartX = PAGE_MARGIN_X;
-      clueAreaWidth = pageWidth - PAGE_MARGIN_X * 2;
+    let imgWidth = maxWidth;
+    let imgHeight = imgWidth / aspect;
+    if (imgHeight > maxHeight) {
+      imgHeight = maxHeight;
+      imgWidth = imgHeight * aspect;
     }
+
+    const imgX = (pageWidth - imgWidth) / 2;
+    const clueStartX = PAGE_MARGIN_X;
+    const clueAreaWidth = pageWidth - PAGE_MARGIN_X * 2;
 
     // Full page width for clue-only pages
     const fullPageClueWidth = pageWidth - PAGE_MARGIN_X * 2;
@@ -336,9 +326,8 @@ function ExportPanel({
       }
     };
 
-    // For stacked layout, clues go below grid using full width
-    // For side-by-side, clues go next to grid using remaining width
-    const clueStartY = isSideBySide ? 25 : (20 + imgHeight + 5);
+    // Clues start below the grid
+    const clueStartY = 20 + imgHeight + 5;
 
     // Build clue text
     const acrossRenderText = ({ number, word }) => `${number}. ${clues.across[word] || ''}`;
@@ -556,11 +545,11 @@ function ExportPanel({
                 <label>
                   Layout:
                   <select
-                    value={pdfSettings?.layout || 'stacked'}
+                    value={pdfSettings?.layout || 'same-page'}
                     onChange={(e) => updateSetting('layout', e.target.value)}
                   >
-                    <option value="stacked">Grid above clues</option>
-                    <option value="side-by-side">Side by side</option>
+                    <option value="same-page">Grid + clues together</option>
+                    <option value="separate">Separate pages</option>
                   </select>
                 </label>
 
@@ -598,15 +587,6 @@ function ExportPanel({
                     <option value="3">3</option>
                     <option value="4">4</option>
                   </select>
-                </label>
-
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={pdfSettings?.cluesOnSamePage !== false}
-                    onChange={(e) => updateSetting('cluesOnSamePage', e.target.checked)}
-                  />
-                  Clues on same page
                 </label>
 
                 <button

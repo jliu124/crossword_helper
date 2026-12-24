@@ -33,11 +33,10 @@ function App() {
 
   // PDF export settings
   const [pdfSettings, setPdfSettings] = useState({
-    layout: 'stacked',      // 'stacked' | 'side-by-side'
+    layout: 'same-page',    // 'same-page' | 'separate'
     gridScale: 80,          // 30-100 percent
     fontSize: 'medium',     // 'small' | 'medium' | 'large'
-    clueColumns: 3,         // 1-4
-    cluesOnSamePage: true   // true = try to fit on same page, false = always separate
+    clueColumns: 3          // 1-4
   });
 
   // Ref for grid export
