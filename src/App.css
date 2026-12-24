@@ -83,6 +83,14 @@ main {
   border: 1px solid #ddd;
   border-radius: 4px;
   font-size: 1rem;
+  -moz-appearance: textfield;
+}
+
+.grid-settings input[type="number"]::-webkit-outer-spin-button,
+.grid-settings input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: inner-spin-button;
+  opacity: 1;
+  height: auto;
 }
 
 /* Word input */
@@ -548,6 +556,7 @@ main {
 }
 
 .pdf-settings-panel input[type="text"],
+.pdf-settings-panel input[type="number"],
 .pdf-settings-panel select {
   padding: 8px;
   border: 1px solid #ccc;

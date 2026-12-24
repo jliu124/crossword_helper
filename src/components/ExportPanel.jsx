@@ -547,13 +547,16 @@ function ExportPanel({
                 </label>
 
                 <label>
-                  Grid Size: {pdfSettings?.gridScale || 80}%
+                  Grid Size (%):
                   <input
-                    type="range"
+                    type="number"
                     min="30"
                     max="100"
                     value={pdfSettings?.gridScale || 80}
-                    onChange={(e) => updateSetting('gridScale', parseInt(e.target.value))}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value) || 30;
+                      updateSetting('gridScale', Math.min(100, Math.max(30, val)));
+                    }}
                   />
                 </label>
 
