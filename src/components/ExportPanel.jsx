@@ -425,7 +425,14 @@ function ExportPanel({
       // Open preview in new tab instead of direct download
       const pdfBlob = pdf.output('blob');
       const pdfUrl = URL.createObjectURL(pdfBlob);
-      window.open(pdfUrl, '_blank');
+      const newWindow = window.open(pdfUrl, '_blank');
+
+      if (!newWindow || newWindow.closed || typeof newWindow.closed === 'undefined') {
+        // Popup was blocked, fall back to direct download
+        alert('Popup blocked. The PDF will be downloaded instead.');
+        pdf.save(`${filename}.pdf`);
+        URL.revokeObjectURL(pdfUrl);
+      }
     } catch (err) {
       alert('Failed to export PDF: ' + err.message);
     }
