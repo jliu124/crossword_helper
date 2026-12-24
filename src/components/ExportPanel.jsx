@@ -239,7 +239,14 @@ function ExportPanel({
       clueAreaWidth = pageWidth - PAGE_MARGIN_X * 2;
     }
 
-    const columnWidth = (clueAreaWidth - COLUMN_GAP * (numColumns - 1)) / numColumns;
+    // Full page width for clue-only pages
+    const fullPageClueWidth = pageWidth - PAGE_MARGIN_X * 2;
+
+    // Calculate column width for a given area width
+    const getColumnWidth = (areaWidth) =>
+      (areaWidth - COLUMN_GAP * (numColumns - 1)) / numColumns;
+
+    const columnWidth = getColumnWidth(clueAreaWidth);
 
     const uniqueAcross = acrossWords?.filter((item, index, self) =>
       index === self.findIndex(w => w.word === item.word)
@@ -258,21 +265,22 @@ function ExportPanel({
       return items;
     };
 
-    const getItemHeight = (item) => {
+    const getItemHeight = (item, colWidth = columnWidth) => {
       const isTitle = item.type === 'title';
       pdf.setFontSize(isTitle ? titleFontSize : fontSize);
-      const lines = pdf.splitTextToSize(item.text, columnWidth - 4);
+      const lines = pdf.splitTextToSize(item.text, colWidth - 4);
       return lines.length * (isTitle ? titleLineHeight : lineHeight) + (isTitle ? 3 : 1);
     };
 
-    const calculateAllCluesHeight = (allItems, startY) => {
+    const calculateAllCluesHeight = (allItems, startY, areaWidth = clueAreaWidth) => {
+      const colWidth = getColumnWidth(areaWidth);
       const columnHeights = Array(numColumns).fill(0);
       const maxColumnHeight = PAGE_BOTTOM - startY;
       let currentColumn = 0;
       let currentY = 0;
 
       for (const item of allItems) {
-        const itemHeight = getItemHeight(item);
+        const itemHeight = getItemHeight(item, colWidth);
         if (currentY + itemHeight > maxColumnHeight) {
           columnHeights[currentColumn] = currentY;
           currentColumn++;
@@ -287,20 +295,21 @@ function ExportPanel({
       return { fits: true, maxHeight: Math.max(...columnHeights) };
     };
 
-    const renderAllClues = (allItems, startY, startX = clueStartX) => {
+    const renderAllClues = (allItems, startY, startX = clueStartX, areaWidth = clueAreaWidth) => {
+      const colWidth = getColumnWidth(areaWidth);
       let currentColumn = 0;
       let currentY = startY;
       let pageStartY = startY;
 
       const colX = Array(numColumns).fill(0).map((_, i) =>
-        startX + i * (columnWidth + COLUMN_GAP)
+        startX + i * (colWidth + COLUMN_GAP)
       );
 
       for (let i = 0; i < allItems.length; i++) {
         const item = allItems[i];
         const isTitle = item.type === 'title';
         const isDownTitle = isTitle && item.text === 'Down';
-        const itemHeight = getItemHeight(item);
+        const itemHeight = getItemHeight(item, colWidth);
         const extraGap = isDownTitle ? 4 : 0;
 
         if (currentY + extraGap + itemHeight > PAGE_BOTTOM && currentY > pageStartY) {
@@ -319,7 +328,7 @@ function ExportPanel({
 
         pdf.setFontSize(isTitle ? titleFontSize : fontSize);
         pdf.setFont(undefined, isTitle ? 'bold' : 'normal');
-        const lines = pdf.splitTextToSize(item.text, columnWidth - 2);
+        const lines = pdf.splitTextToSize(item.text, colWidth - 2);
         pdf.text(lines, colX[currentColumn], currentY);
         currentY += itemHeight;
       }
@@ -342,15 +351,16 @@ function ExportPanel({
     if (cluesResult.fits) {
       renderAllClues(allClues, clueStartY);
     } else {
+      // Render on separate full-width pages
       pdf.addPage();
       pdf.setFontSize(14);
       pdf.text('Across', pageWidth / 2, 12, { align: 'center' });
-      renderAllClues(acrossClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X);
+      renderAllClues(acrossClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X, fullPageClueWidth);
 
       pdf.addPage();
       pdf.setFontSize(14);
       pdf.text('Down', pageWidth / 2, 12, { align: 'center' });
-      renderAllClues(downClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X);
+      renderAllClues(downClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X, fullPageClueWidth);
     }
 
     // Answer Key page
@@ -370,15 +380,16 @@ function ExportPanel({
     if (answerCluesResult.fits) {
       renderAllClues(answerAllClues, clueStartY);
     } else {
+      // Render on separate full-width pages
       pdf.addPage();
       pdf.setFontSize(14);
       pdf.text('Across Answers', pageWidth / 2, 12, { align: 'center' });
-      renderAllClues(answerAcrossClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X);
+      renderAllClues(answerAcrossClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X, fullPageClueWidth);
 
       pdf.addPage();
       pdf.setFontSize(14);
       pdf.text('Down Answers', pageWidth / 2, 12, { align: 'center' });
-      renderAllClues(answerDownClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X);
+      renderAllClues(answerDownClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X, fullPageClueWidth);
     }
 
     return pdf;
