@@ -337,21 +337,16 @@ function ExportPanel({
     const downClues = buildClueItems(uniqueDown, 'Down', downRenderText);
     const allClues = [...acrossClues, ...downClues];
 
-    // Check if clues fit on same page as grid (only if setting enabled)
-    const cluesResult = cluesOnSamePage
-      ? calculateAllCluesHeight(allClues, clueStartY, clueAreaWidth)
-      : { fits: false };
-
     // Puzzle page
     pdf.setFontSize(16);
     pdf.text(filename, pageWidth / 2, 12, { align: 'center' });
     pdf.addImage(emptyImgData, 'PNG', imgX, 20, imgWidth, imgHeight);
 
-    if (cluesOnSamePage && cluesResult.fits) {
-      // Render clues on same page as grid
+    if (cluesOnSamePage) {
+      // Start clues on same page as grid (will overflow to new pages if needed)
       renderAllClues(allClues, clueStartY, clueStartX, clueAreaWidth);
     } else {
-      // Render all clues together on a new full-width page
+      // Render all clues on a separate full-width page
       pdf.addPage();
       pdf.setFontSize(14);
       pdf.text('Clues', pageWidth / 2, 12, { align: 'center' });
@@ -370,12 +365,9 @@ function ExportPanel({
     const answerAcrossClues = buildClueItems(uniqueAcross, 'Across', answerAcrossRenderText);
     const answerDownClues = buildClueItems(uniqueDown, 'Down', answerDownRenderText);
     const answerAllClues = [...answerAcrossClues, ...answerDownClues];
-    const answerCluesResult = cluesOnSamePage
-      ? calculateAllCluesHeight(answerAllClues, clueStartY, clueAreaWidth)
-      : { fits: false };
 
-    if (cluesOnSamePage && answerCluesResult.fits) {
-      // Render answers on same page as grid
+    if (cluesOnSamePage) {
+      // Start answers on same page as grid (will overflow to new pages if needed)
       renderAllClues(answerAllClues, clueStartY, clueStartX, clueAreaWidth);
     } else {
       // Render all answers together on a new full-width page
