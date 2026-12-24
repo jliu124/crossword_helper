@@ -31,6 +31,14 @@ function App() {
   // Pencil marks (tentative letters)
   const [pencilMarks, setPencilMarks] = useState({});
 
+  // PDF export settings
+  const [pdfSettings, setPdfSettings] = useState({
+    layout: 'stacked',      // 'stacked' | 'side-by-side'
+    gridScale: 80,          // 30-100 percent
+    fontSize: 'medium',     // 'small' | 'medium' | 'large'
+    clueColumns: 3          // 1-4
+  });
+
   // Ref for grid export
   const gridRef = useRef(null);
 
@@ -361,6 +369,8 @@ function App() {
             downWords={downWords}
             onLoad={handleLoad}
             disabled={!grid}
+            pdfSettings={pdfSettings}
+            setPdfSettings={setPdfSettings}
           />
         </div>
 

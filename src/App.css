@@ -469,6 +469,59 @@ main {
   cursor: not-allowed;
 }
 
+/* PDF export settings */
+.pdf-export-section {
+  margin-top: 15px;
+  border-top: 1px solid #ddd;
+  padding-top: 15px;
+}
+
+.pdf-settings-toggle {
+  background: none;
+  border: none;
+  color: #333;
+  cursor: pointer;
+  font-size: 0.9rem;
+  padding: 5px 0;
+  text-align: left;
+  width: 100%;
+}
+
+.pdf-settings-toggle:hover {
+  color: #27ae60;
+}
+
+.pdf-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 0;
+  font-size: 0.85rem;
+}
+
+.pdf-settings label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pdf-settings select,
+.pdf-settings input[type="range"] {
+  width: 100%;
+  padding: 5px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+}
+
+.pdf-settings input[type="range"] {
+  padding: 0;
+}
+
+.pdf-export-section > button:last-child {
+  width: 100%;
+  margin-top: 10px;
+}
+
 /* Grid shift controls */
 .grid-with-controls {
   display: flex;

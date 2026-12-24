@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
@@ -14,8 +15,11 @@ function ExportPanel({
   acrossWords,
   downWords,
   onLoad,
-  disabled
+  disabled,
+  pdfSettings,
+  setPdfSettings
 }) {
+  const [showPdfSettings, setShowPdfSettings] = useState(false);
   const getDisplayName = (word) => displayNames?.[word] || word;
 
   // === HELPER: Rebuild placements from the grid ===
@@ -223,34 +227,55 @@ function ExportPanel({
 
       const pdf = new jsPDF('p', 'mm', 'a4');
       const pageWidth = pdf.internal.pageSize.getWidth();
-
       const pageHeight = pdf.internal.pageSize.getHeight();
-      const maxWidth = pageWidth - 20; // Smaller margins for larger grid
-      const maxHeight = pageHeight - 40; // Leave room for title
-      const aspect = emptyCanvas.width / emptyCanvas.height;
 
-      let imgWidth = maxWidth;
-      let imgHeight = imgWidth / aspect;
+      // Get settings with defaults
+      const layout = pdfSettings?.layout || 'stacked';
+      const gridScale = (pdfSettings?.gridScale || 80) / 100;
+      const fontSizeSetting = pdfSettings?.fontSize || 'medium';
+      const numColumns = pdfSettings?.clueColumns || 3;
 
-      // Scale down if too tall
-      if (imgHeight > maxHeight) {
-        imgHeight = maxHeight;
-        imgWidth = imgHeight * aspect;
-      }
+      // Font sizes based on setting
+      const fontSizeMap = { small: 7, medium: 9, large: 11 };
+      const fontSize = fontSizeMap[fontSizeSetting];
+      const titleFontSize = fontSize + 2;
+      const lineHeight = fontSize * 0.45;
+      const titleLineHeight = titleFontSize * 0.45;
 
-      const imgX = (pageWidth - imgWidth) / 2;
-
-      const PAGE_MARGIN_X = 15;
+      const PAGE_MARGIN_X = 10;
       const PAGE_MARGIN_Y = 20;
       const PAGE_BOTTOM = 285;
-      const COLUMN_GAP = 5;
-      const usableWidth = pageWidth - PAGE_MARGIN_X * 2;
-      const columnWidth = (usableWidth - COLUMN_GAP * 2) / 3; // Explicitly 3 columns
+      const COLUMN_GAP = 4;
 
-      const fontSize = 9;
-      const titleFontSize = 11;
-      const lineHeight = 4;
-      const titleLineHeight = 5;
+      const isSideBySide = layout === 'side-by-side';
+      const aspect = emptyCanvas.width / emptyCanvas.height;
+
+      let imgWidth, imgHeight, imgX, clueStartX, clueAreaWidth;
+
+      if (isSideBySide) {
+        // Side-by-side: grid on left, clues on right
+        const gridAreaWidth = (pageWidth - PAGE_MARGIN_X * 2) * 0.45 * gridScale;
+        imgWidth = Math.min(gridAreaWidth, (pageHeight - 40) * aspect);
+        imgHeight = imgWidth / aspect;
+        imgX = PAGE_MARGIN_X;
+        clueStartX = PAGE_MARGIN_X + imgWidth + 5;
+        clueAreaWidth = pageWidth - clueStartX - PAGE_MARGIN_X;
+      } else {
+        // Stacked: grid centered above clues
+        const maxWidth = (pageWidth - 20) * gridScale;
+        const maxHeight = (pageHeight - 40) * 0.5; // Leave room for clues
+        imgWidth = maxWidth;
+        imgHeight = imgWidth / aspect;
+        if (imgHeight > maxHeight) {
+          imgHeight = maxHeight;
+          imgWidth = imgHeight * aspect;
+        }
+        imgX = (pageWidth - imgWidth) / 2;
+        clueStartX = PAGE_MARGIN_X;
+        clueAreaWidth = pageWidth - PAGE_MARGIN_X * 2;
+      }
+
+      const columnWidth = (clueAreaWidth - COLUMN_GAP * (numColumns - 1)) / numColumns;
 
       // Filter out duplicate words, keeping the first occurrence
       const uniqueAcross = acrossWords?.filter((item, index, self) =>
@@ -287,9 +312,9 @@ function ExportPanel({
         return lines.length * (isTitle ? titleLineHeight : lineHeight) + (isTitle ? 3 : 1);
       };
 
-      // Calculate if all clues fit in 3 columns starting at startY
+      // Calculate if all clues fit in columns starting at startY
       const calculateAllCluesHeight = (allItems, startY) => {
-        const columnHeights = [0, 0, 0];
+        const columnHeights = Array(numColumns).fill(0);
         const maxColumnHeight = PAGE_BOTTOM - startY;
         let currentColumn = 0;
         let currentY = 0;
@@ -301,7 +326,7 @@ function ExportPanel({
             // Move to next column
             columnHeights[currentColumn] = currentY;
             currentColumn++;
-            if (currentColumn >= 3) {
+            if (currentColumn >= numColumns) {
               return { fits: false };
             }
             currentY = 0;
@@ -313,18 +338,16 @@ function ExportPanel({
         return { fits: true, maxHeight: Math.max(...columnHeights) };
       };
 
-      // Render all clues in 3 columns - guarantees all items are rendered
-      const renderAllClues = (allItems, startY) => {
+      // Render all clues in columns - guarantees all items are rendered
+      const renderAllClues = (allItems, startY, startX = clueStartX) => {
         let currentColumn = 0;
         let currentY = startY;
         let pageStartY = startY;
 
-        // Calculate x positions for 3 columns
-        const colX = [
-          PAGE_MARGIN_X,
-          PAGE_MARGIN_X + columnWidth + COLUMN_GAP,
-          PAGE_MARGIN_X + (columnWidth + COLUMN_GAP) * 2
-        ];
+        // Calculate x positions for columns
+        const colX = Array(numColumns).fill(0).map((_, i) =>
+          startX + i * (columnWidth + COLUMN_GAP)
+        );
 
         for (let i = 0; i < allItems.length; i++) {
           const item = allItems[i];
@@ -333,14 +356,14 @@ function ExportPanel({
           const itemHeight = getItemHeight(item);
 
           // Add extra gap before "Down" section
-          const extraGap = isDownTitle ? 6 : 0;
+          const extraGap = isDownTitle ? 4 : 0;
 
           // Check if need to move to next column or page
           if (currentY + extraGap + itemHeight > PAGE_BOTTOM && currentY > pageStartY) {
             // Only move to next column if we've rendered something in current column
             currentColumn++;
-            if (currentColumn >= 3) {
-              // All 3 columns used, add new page
+            if (currentColumn >= numColumns) {
+              // All columns used, add new page
               pdf.addPage();
               currentColumn = 0;
               pageStartY = PAGE_MARGIN_Y;
@@ -356,48 +379,48 @@ function ExportPanel({
           // Render the item
           pdf.setFontSize(isTitle ? titleFontSize : fontSize);
           pdf.setFont(undefined, isTitle ? 'bold' : 'normal');
-          const lines = pdf.splitTextToSize(item.text, columnWidth - 4);
+          const lines = pdf.splitTextToSize(item.text, columnWidth - 2);
           pdf.text(lines, colX[currentColumn], currentY);
           currentY += itemHeight;
         }
       };
 
-      // Check if all clues fit on same page as grid
-      const gridEndY = 35 + imgHeight;
+      // Calculate clue start position based on layout
+      const clueStartY = isSideBySide ? 25 : (25 + imgHeight + 5);
       const acrossRenderText = ({ number, word }) => `${number}. ${clues.across[word] || ''}`;
       const downRenderText = ({ number, word }) => `${number}. ${clues.down[word] || ''}`;
 
       const acrossClues = buildClueItems(uniqueAcross, 'Across', acrossRenderText);
       const downClues = buildClueItems(uniqueDown, 'Down', downRenderText);
       const allClues = [...acrossClues, ...downClues];
-      const cluesResult = calculateAllCluesHeight(allClues, gridEndY);
+      const cluesResult = calculateAllCluesHeight(allClues, clueStartY);
 
       // Puzzle page
-      pdf.setFontSize(18);
-      pdf.text(filename, pageWidth / 2, 15, { align: 'center' });
-      pdf.addImage(emptyImgData, 'PNG', imgX, 25, imgWidth, imgHeight);
+      pdf.setFontSize(16);
+      pdf.text(filename, pageWidth / 2, 12, { align: 'center' });
+      pdf.addImage(emptyImgData, 'PNG', imgX, 20, imgWidth, imgHeight);
 
       if (cluesResult.fits) {
         // Render all clues on same page as grid
-        renderAllClues(allClues, gridEndY);
+        renderAllClues(allClues, clueStartY);
       } else {
         // Render Across and Down on separate pages
         pdf.addPage();
         pdf.setFontSize(14);
-        pdf.text('Across', pageWidth / 2, 15, { align: 'center' });
-        renderAllClues(acrossClues.slice(1), PAGE_MARGIN_Y + 5); // Skip title since it's in header
+        pdf.text('Across', pageWidth / 2, 12, { align: 'center' });
+        renderAllClues(acrossClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X);
 
         pdf.addPage();
         pdf.setFontSize(14);
-        pdf.text('Down', pageWidth / 2, 15, { align: 'center' });
-        renderAllClues(downClues.slice(1), PAGE_MARGIN_Y + 5); // Skip title since it's in header
+        pdf.text('Down', pageWidth / 2, 12, { align: 'center' });
+        renderAllClues(downClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X);
       }
 
       // Answer Key page
       pdf.addPage();
-      pdf.setFontSize(18);
-      pdf.text(`${filename} - Answer Key`, pageWidth / 2, 15, { align: 'center' });
-      pdf.addImage(filledImgData, 'PNG', imgX, 25, imgWidth, imgHeight);
+      pdf.setFontSize(16);
+      pdf.text(`${filename} - Answer Key`, pageWidth / 2, 12, { align: 'center' });
+      pdf.addImage(filledImgData, 'PNG', imgX, 20, imgWidth, imgHeight);
 
       const answerAcrossRenderText = ({ number, word }) => `${number}. ${getDisplayName(word)}`;
       const answerDownRenderText = ({ number, word }) => `${number}. ${getDisplayName(word)}`;
@@ -405,21 +428,21 @@ function ExportPanel({
       const answerAcrossClues = buildClueItems(uniqueAcross, 'Across', answerAcrossRenderText);
       const answerDownClues = buildClueItems(uniqueDown, 'Down', answerDownRenderText);
       const answerAllClues = [...answerAcrossClues, ...answerDownClues];
-      const answerCluesResult = calculateAllCluesHeight(answerAllClues, gridEndY);
+      const answerCluesResult = calculateAllCluesHeight(answerAllClues, clueStartY);
 
       if (answerCluesResult.fits) {
-        renderAllClues(answerAllClues, gridEndY);
+        renderAllClues(answerAllClues, clueStartY);
       } else {
         // Render Across and Down answers on separate pages
         pdf.addPage();
         pdf.setFontSize(14);
-        pdf.text('Across Answers', pageWidth / 2, 15, { align: 'center' });
-        renderAllClues(answerAcrossClues.slice(1), PAGE_MARGIN_Y + 5);
+        pdf.text('Across Answers', pageWidth / 2, 12, { align: 'center' });
+        renderAllClues(answerAcrossClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X);
 
         pdf.addPage();
         pdf.setFontSize(14);
-        pdf.text('Down Answers', pageWidth / 2, 15, { align: 'center' });
-        renderAllClues(answerDownClues.slice(1), PAGE_MARGIN_Y + 5);
+        pdf.text('Down Answers', pageWidth / 2, 12, { align: 'center' });
+        renderAllClues(answerDownClues.slice(1), PAGE_MARGIN_Y, PAGE_MARGIN_X);
       }
 
       // Open preview in new tab instead of direct download
@@ -438,6 +461,10 @@ function ExportPanel({
     }
   };
 
+  const updateSetting = (key, value) => {
+    setPdfSettings(prev => ({ ...prev, [key]: value }));
+  };
+
   return (
     <div className="export-panel">
       <h3>Save / Export</h3>
@@ -448,11 +475,72 @@ function ExportPanel({
         <button onClick={handleLoad}>
           Load from JSON
         </button>
-        <button onClick={handleExportPDF} disabled={disabled || !grid}>
-          Export PDF
-        </button>
         <button onClick={handleExportWords} disabled={disabled || !grid}>
           Export Words
+        </button>
+      </div>
+
+      <div className="pdf-export-section">
+        <button
+          className="pdf-settings-toggle"
+          onClick={() => setShowPdfSettings(!showPdfSettings)}
+        >
+          {showPdfSettings ? '▼' : '▶'} PDF Settings
+        </button>
+
+        {showPdfSettings && (
+          <div className="pdf-settings">
+            <label>
+              Layout:
+              <select
+                value={pdfSettings?.layout || 'stacked'}
+                onChange={(e) => updateSetting('layout', e.target.value)}
+              >
+                <option value="stacked">Grid above clues</option>
+                <option value="side-by-side">Side by side</option>
+              </select>
+            </label>
+
+            <label>
+              Grid Size: {pdfSettings?.gridScale || 80}%
+              <input
+                type="range"
+                min="30"
+                max="100"
+                value={pdfSettings?.gridScale || 80}
+                onChange={(e) => updateSetting('gridScale', parseInt(e.target.value))}
+              />
+            </label>
+
+            <label>
+              Font Size:
+              <select
+                value={pdfSettings?.fontSize || 'medium'}
+                onChange={(e) => updateSetting('fontSize', e.target.value)}
+              >
+                <option value="small">Small</option>
+                <option value="medium">Medium</option>
+                <option value="large">Large</option>
+              </select>
+            </label>
+
+            <label>
+              Clue Columns:
+              <select
+                value={pdfSettings?.clueColumns || 3}
+                onChange={(e) => updateSetting('clueColumns', parseInt(e.target.value))}
+              >
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+              </select>
+            </label>
+          </div>
+        )}
+
+        <button onClick={handleExportPDF} disabled={disabled || !grid}>
+          Export PDF
         </button>
       </div>
     </div>
