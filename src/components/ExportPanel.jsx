@@ -202,12 +202,13 @@ function ExportPanel({
     const numColumns = pdfSettings?.clueColumns || 3;
     const cluesOnSamePage = layout === 'same-page';
 
-    // Font sizes based on setting
-    const fontSizeMap = { small: 7, medium: 9, large: 11 };
+    // Font sizes based on setting (in points)
+    const fontSizeMap = { small: 8, medium: 10, large: 12 };
     const fontSize = fontSizeMap[fontSizeSetting];
     const titleFontSize = fontSize + 2;
-    const lineHeight = fontSize * 0.45;
-    const titleLineHeight = titleFontSize * 0.45;
+    // Line height in mm (font size in pt * 0.35 converts to mm, then add spacing)
+    const lineHeight = fontSize * 0.4;
+    const titleLineHeight = titleFontSize * 0.5;
 
     const PAGE_MARGIN_X = 10;
     const PAGE_MARGIN_Y = 20;
@@ -261,7 +262,7 @@ function ExportPanel({
       const isTitle = item.type === 'title';
       pdf.setFontSize(isTitle ? titleFontSize : fontSize);
       const lines = pdf.splitTextToSize(item.text, colWidth - 4);
-      return lines.length * (isTitle ? titleLineHeight : lineHeight) + (isTitle ? 3 : 1);
+      return lines.length * (isTitle ? titleLineHeight : lineHeight) + (isTitle ? 4 : 2);
     };
 
     const calculateAllCluesHeight = (allItems, startY, areaWidth = clueAreaWidth) => {
@@ -426,19 +427,19 @@ function ExportPanel({
         cachedCanvases.emptyCanvas
       );
 
-      // Clean up old URL
-      if (previewUrl) {
-        URL.revokeObjectURL(previewUrl);
-      }
-
       const blob = pdf.output('blob');
       const url = URL.createObjectURL(blob);
-      setPreviewUrl(url);
+
+      // Clean up old URL and set new one
+      setPreviewUrl(oldUrl => {
+        if (oldUrl) URL.revokeObjectURL(oldUrl);
+        return url;
+      });
     } catch (err) {
       console.error('Failed to generate preview:', err);
     }
     setIsGenerating(false);
-  }, [cachedCanvases, generatePDF, previewUrl]);
+  }, [cachedCanvases, generatePDF]);
 
   // Open modal and capture canvases
   const handleOpenModal = async () => {
