@@ -22,10 +22,49 @@ function ExportPanel({
   const [showModal, setShowModal] = useState(false);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [filename, setFilename] = useState('crossword');
   const [cachedCanvases, setCachedCanvases] = useState(null);
+  const [errorMessage, setErrorMessage] = useState(null);
 
   const getDisplayName = (word) => displayNames?.[word] || word;
+
+  // Helper to download a blob with multiple fallback methods
+  const downloadBlob = (blob, downloadFilename) => {
+    // Method 1: Use anchor tag with blob URL (most reliable)
+    try {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = downloadFilename;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+
+      // Use setTimeout to ensure the click registers in all browsers
+      setTimeout(() => {
+        a.click();
+        document.body.removeChild(a);
+        // Clean up after a delay
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      }, 100);
+
+      return true;
+    } catch (err) {
+      console.error('Blob download method failed:', err);
+    }
+
+    // Method 2: Try using navigator.msSaveBlob for older IE/Edge
+    if (navigator.msSaveBlob) {
+      try {
+        navigator.msSaveBlob(blob, downloadFilename);
+        return true;
+      } catch (err) {
+        console.error('msSaveBlob method failed:', err);
+      }
+    }
+
+    return false;
+  };
 
   // === HELPER: Rebuild placements from the grid ===
   const getPlacementsFromGrid = () => {
@@ -89,53 +128,89 @@ function ExportPanel({
   };
 
   // === SAVE JSON ===
-  const handleSave = () => {
-    const fname = prompt('Enter filename:', 'crossword');
-    if (!fname) return;
+  const handleSave = async () => {
+    if (isSaving) return;
 
-    const allWords = new Set();
-    acrossWords?.forEach(({ word }) => allWords.add(word));
-    downWords?.forEach(({ word }) => allWords.add(word));
+    setIsSaving(true);
+    setErrorMessage(null);
 
-    const updatedPlacements = getPlacementsFromGrid();
-
-    const updatedDisplayNames = { ...displayNames };
-    allWords.forEach((word) => {
-      if (!updatedDisplayNames[word]) {
-        updatedDisplayNames[word] = word;
+    try {
+      // Use prompt, but fall back to default if blocked
+      let fname;
+      try {
+        fname = prompt('Enter filename:', 'crossword');
+      } catch {
+        fname = 'crossword';
       }
-    });
 
-    const updatedClues = {
-      across: { ...clues.across },
-      down: { ...clues.down }
-    };
-    acrossWords?.forEach(({ word }) => {
-      if (!updatedClues.across[word]) updatedClues.across[word] = '';
-    });
-    downWords?.forEach(({ word }) => {
-      if (!updatedClues.down[word]) updatedClues.down[word] = '';
-    });
+      // If user cancelled, abort save
+      if (fname === null) {
+        setIsSaving(false);
+        return;
+      }
 
-    const data = {
-      gridWidth,
-      gridHeight,
-      words: Array.from(allWords),
-      displayNames: updatedDisplayNames,
-      placements: updatedPlacements,
-      clues: updatedClues
-    };
+      // If empty, use default
+      if (!fname || fname.trim() === '') {
+        fname = 'crossword';
+      }
 
-    const json = JSON.stringify(data, null, 2);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
+      // Build data object
+      const allWords = new Set();
+      acrossWords?.forEach(({ word }) => allWords.add(word));
+      downWords?.forEach(({ word }) => allWords.add(word));
 
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${fname}.json`;
-    a.click();
+      const updatedPlacements = getPlacementsFromGrid();
 
-    URL.revokeObjectURL(url);
+      const updatedDisplayNames = { ...displayNames };
+      allWords.forEach((word) => {
+        if (!updatedDisplayNames[word]) {
+          updatedDisplayNames[word] = word;
+        }
+      });
+
+      const updatedClues = {
+        across: { ...clues.across },
+        down: { ...clues.down }
+      };
+      acrossWords?.forEach(({ word }) => {
+        if (!updatedClues.across[word]) updatedClues.across[word] = '';
+      });
+      downWords?.forEach(({ word }) => {
+        if (!updatedClues.down[word]) updatedClues.down[word] = '';
+      });
+
+      const data = {
+        gridWidth,
+        gridHeight,
+        words: Array.from(allWords),
+        displayNames: updatedDisplayNames,
+        placements: updatedPlacements,
+        clues: updatedClues
+      };
+
+      // Use setTimeout to allow UI to update before potentially heavy operations
+      await new Promise(resolve => setTimeout(resolve, 50));
+
+      const json = JSON.stringify(data, null, 2);
+      const blob = new Blob([json], { type: 'application/json' });
+
+      const success = downloadBlob(blob, `${fname}.json`);
+
+      if (!success) {
+        // Last resort: show data in a new window for manual copy
+        const dataUrl = `data:application/json;charset=utf-8,${encodeURIComponent(json)}`;
+        const newWindow = window.open(dataUrl, '_blank');
+        if (!newWindow) {
+          throw new Error('Could not download file. Please check if popups are blocked.');
+        }
+      }
+    } catch (err) {
+      console.error('Save error:', err);
+      setErrorMessage('Failed to save: ' + (err.message || 'Unknown error'));
+      alert('Failed to save: ' + (err.message || 'Unknown error. Please try again or use a different browser.'));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   // === LOAD JSON ===
@@ -164,29 +239,60 @@ function ExportPanel({
   };
 
   // === EXPORT WORDS TEXT FILE ===
-  const handleExportWords = () => {
-    const allWords = new Set();
-    acrossWords?.forEach(({ word }) => allWords.add(getDisplayName(word)));
-    downWords?.forEach(({ word }) => allWords.add(getDisplayName(word)));
+  const handleExportWords = async () => {
+    if (isSaving) return;
 
-    if (allWords.size === 0) {
-      alert('No words to export');
-      return;
+    setIsSaving(true);
+    setErrorMessage(null);
+
+    try {
+      const allWords = new Set();
+      acrossWords?.forEach(({ word }) => allWords.add(getDisplayName(word)));
+      downWords?.forEach(({ word }) => allWords.add(getDisplayName(word)));
+
+      if (allWords.size === 0) {
+        alert('No words to export');
+        setIsSaving(false);
+        return;
+      }
+
+      let fname;
+      try {
+        fname = prompt('Enter filename:', 'wordlist');
+      } catch {
+        fname = 'wordlist';
+      }
+
+      // If user cancelled, abort
+      if (fname === null) {
+        setIsSaving(false);
+        return;
+      }
+
+      if (!fname || fname.trim() === '') {
+        fname = 'wordlist';
+      }
+
+      const text = Array.from(allWords).join('\n');
+      const blob = new Blob([text], { type: 'text/plain' });
+
+      const success = downloadBlob(blob, `${fname}.txt`);
+
+      if (!success) {
+        // Last resort: show data in a new window for manual copy
+        const dataUrl = `data:text/plain;charset=utf-8,${encodeURIComponent(text)}`;
+        const newWindow = window.open(dataUrl, '_blank');
+        if (!newWindow) {
+          throw new Error('Could not download file. Please check if popups are blocked.');
+        }
+      }
+    } catch (err) {
+      console.error('Export words error:', err);
+      setErrorMessage('Failed to export: ' + (err.message || 'Unknown error'));
+      alert('Failed to export: ' + (err.message || 'Unknown error'));
+    } finally {
+      setIsSaving(false);
     }
-
-    const fname = prompt('Enter filename:', 'wordlist');
-    if (!fname) return;
-
-    const text = Array.from(allWords).join('\n');
-    const blob = new Blob([text], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${fname}.txt`;
-    a.click();
-
-    URL.revokeObjectURL(url);
   };
 
   // === GENERATE PDF (returns blob URL) ===
@@ -330,9 +436,9 @@ function ExportPanel({
     // Clues start below the grid
     const clueStartY = 20 + imgHeight + 5;
 
-    // Build clue text
-    const acrossRenderText = ({ number, word }) => `${number}. ${clues.across[word] || ''}`;
-    const downRenderText = ({ number, word }) => `${number}. ${clues.down[word] || ''}`;
+    // Build clue text with word length in parentheses
+    const acrossRenderText = ({ number, word }) => `${number}. ${clues.across[word] || ''} (${word.length})`;
+    const downRenderText = ({ number, word }) => `${number}. ${clues.down[word] || ''} (${word.length})`;
 
     const acrossClues = buildClueItems(uniqueAcross, 'Across', acrossRenderText);
     const downClues = buildClueItems(uniqueDown, 'Down', downRenderText);
@@ -385,35 +491,90 @@ function ExportPanel({
   const captureCanvases = useCallback(async () => {
     if (!gridRef?.current) return null;
 
-    const emptyCanvas = await html2canvas(gridRef.current, {
-      backgroundColor: '#ffffff',
-      scale: 2,
-      onclone: (clonedDoc) => {
-        clonedDoc.querySelectorAll('.cell-letter')
-          .forEach(el => (el.style.display = 'none'));
-        clonedDoc.querySelectorAll('.pencil-marks')
-          .forEach(el => (el.style.display = 'none'));
-      }
-    });
+    // Calculate appropriate scale based on grid size to prevent memory issues
+    // Large grids (>30 cells) use lower scale to prevent crashes
+    const gridCells = (gridWidth || 15) * (gridHeight || 15);
+    let scale = 2;
+    if (gridCells > 900) {
+      scale = 1; // Very large grids
+    } else if (gridCells > 400) {
+      scale = 1.5; // Medium-large grids
+    }
 
-    const filledCanvas = await html2canvas(gridRef.current, {
+    const canvasOptions = {
       backgroundColor: '#ffffff',
-      scale: 2,
-      onclone: (clonedDoc) => {
-        clonedDoc.querySelectorAll('.cell-letter')
-          .forEach(el => (el.style.display = 'block'));
-        clonedDoc.querySelectorAll('.pencil-marks')
-          .forEach(el => (el.style.display = 'none'));
-      }
-    });
-
-    return {
-      emptyCanvas,
-      filledCanvas,
-      emptyImgData: emptyCanvas.toDataURL('image/png'),
-      filledImgData: filledCanvas.toDataURL('image/png')
+      scale,
+      useCORS: true,
+      allowTaint: false,
+      logging: false,
+      // Increase timeout for slower devices
+      timeout: 30000,
     };
-  }, [gridRef]);
+
+    try {
+      // Add a small delay to let UI update
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      const emptyCanvas = await html2canvas(gridRef.current, {
+        ...canvasOptions,
+        onclone: (clonedDoc) => {
+          clonedDoc.querySelectorAll('.cell-letter')
+            .forEach(el => (el.style.display = 'none'));
+          clonedDoc.querySelectorAll('.pencil-marks')
+            .forEach(el => (el.style.display = 'none'));
+        }
+      });
+
+      // Small delay between captures to prevent memory pressure
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      const filledCanvas = await html2canvas(gridRef.current, {
+        ...canvasOptions,
+        onclone: (clonedDoc) => {
+          clonedDoc.querySelectorAll('.cell-letter')
+            .forEach(el => (el.style.display = 'block'));
+          clonedDoc.querySelectorAll('.pencil-marks')
+            .forEach(el => (el.style.display = 'none'));
+        }
+      });
+
+      if (!emptyCanvas || !filledCanvas) {
+        throw new Error('Canvas capture returned empty result');
+      }
+
+      // Convert to data URLs with error handling
+      let emptyImgData, filledImgData;
+      try {
+        emptyImgData = emptyCanvas.toDataURL('image/png');
+        filledImgData = filledCanvas.toDataURL('image/png');
+      } catch (dataUrlErr) {
+        // Some browsers may have security restrictions on toDataURL
+        console.error('toDataURL error:', dataUrlErr);
+        throw new Error('Could not convert grid to image. This may be a browser security restriction.');
+      }
+
+      return {
+        emptyCanvas,
+        filledCanvas,
+        emptyImgData,
+        filledImgData
+      };
+    } catch (err) {
+      console.error('html2canvas error:', err);
+
+      // Provide more helpful error messages
+      let errorMsg = 'Failed to capture grid image';
+      if (err.message?.includes('SecurityError') || err.message?.includes('security')) {
+        errorMsg = 'Browser security prevented image capture. Try using Chrome or Firefox.';
+      } else if (err.message?.includes('memory') || err.message?.includes('Memory')) {
+        errorMsg = 'Not enough memory to capture large grid. Try reducing grid size.';
+      } else if (err.message) {
+        errorMsg += ': ' + err.message;
+      }
+
+      throw new Error(errorMsg);
+    }
+  }, [gridRef, gridWidth, gridHeight]);
 
   // Generate preview
   const generatePreview = useCallback(async () => {
@@ -437,6 +598,8 @@ function ExportPanel({
       });
     } catch (err) {
       console.error('Failed to generate preview:', err);
+      // Don't show alert for preview failures, just log them
+      // The download button will still work
     }
     setIsGenerating(false);
   }, [cachedCanvases, generatePDF]);
@@ -450,12 +613,43 @@ function ExportPanel({
 
     setShowModal(true);
     setIsGenerating(true);
+    setErrorMessage(null);
 
     try {
-      const canvases = await captureCanvases();
+      // Create a timeout promise
+      const timeoutPromise = new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('Operation timed out. The grid may be too large.')), 60000);
+      });
+
+      // Race between capture and timeout
+      const canvases = await Promise.race([
+        captureCanvases(),
+        timeoutPromise
+      ]);
+
+      if (!canvases) {
+        throw new Error('Could not capture grid image');
+      }
       setCachedCanvases(canvases);
     } catch (err) {
-      alert('Failed to capture grid: ' + err.message);
+      console.error('Failed to capture grid:', err);
+
+      const errorMsg = err.message || 'Unknown error';
+      setErrorMessage(errorMsg);
+
+      // Show a more helpful alert
+      let alertMsg = 'Failed to capture grid for PDF export.\n\n';
+      if (errorMsg.includes('timeout') || errorMsg.includes('timed out')) {
+        alertMsg += 'The operation took too long. Try:\n- Using a smaller grid\n- Closing other browser tabs\n- Using Chrome browser';
+      } else if (errorMsg.includes('memory')) {
+        alertMsg += 'Not enough memory available. Try:\n- Using a smaller grid\n- Closing other browser tabs\n- Refreshing the page';
+      } else if (errorMsg.includes('security')) {
+        alertMsg += 'Browser security restriction. Try:\n- Using Chrome or Firefox\n- Disabling browser extensions';
+      } else {
+        alertMsg += 'Error: ' + errorMsg + '\n\nTry refreshing the page or using a different browser.';
+      }
+
+      alert(alertMsg);
       setShowModal(false);
     }
     setIsGenerating(false);
@@ -471,6 +665,7 @@ function ExportPanel({
   // Cleanup on modal close
   const handleCloseModal = () => {
     setShowModal(false);
+    setErrorMessage(null);
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
       setPreviewUrl(null);
@@ -480,17 +675,77 @@ function ExportPanel({
 
   // Download PDF
   const handleDownload = async () => {
-    if (!cachedCanvases) return;
+    if (!cachedCanvases || isGenerating) return;
+
+    setIsGenerating(true);
+    setErrorMessage(null);
 
     try {
+      // Small delay to let UI update
+      await new Promise(resolve => setTimeout(resolve, 50));
+
       const pdf = await generatePDF(
         cachedCanvases.emptyImgData,
         cachedCanvases.filledImgData,
         cachedCanvases.emptyCanvas
       );
-      pdf.save(`${filename}.pdf`);
+
+      // Try multiple download methods for browser compatibility
+      const pdfFilename = `${filename || 'crossword'}.pdf`;
+
+      let downloadSuccess = false;
+
+      // Method 1: Create blob and use anchor tag (most reliable)
+      try {
+        const blob = pdf.output('blob');
+        downloadSuccess = downloadBlob(blob, pdfFilename);
+      } catch (blobErr) {
+        console.error('Blob method failed:', blobErr);
+      }
+
+      // Method 2: Fallback to pdf.save() if blob method fails
+      if (!downloadSuccess) {
+        try {
+          pdf.save(pdfFilename);
+          downloadSuccess = true;
+        } catch (saveErr) {
+          console.error('pdf.save() method failed:', saveErr);
+        }
+      }
+
+      // Method 3: Last resort - open in new tab
+      if (!downloadSuccess) {
+        try {
+          const dataUri = pdf.output('datauristring');
+          const newWindow = window.open();
+          if (newWindow) {
+            newWindow.document.write(`
+              <!DOCTYPE html>
+              <html>
+              <head><title>${pdfFilename}</title></head>
+              <body style="margin:0;padding:0;">
+                <iframe src="${dataUri}" frameborder="0" style="border:0; position:absolute; top:0; left:0; width:100%; height:100%;" allowfullscreen></iframe>
+              </body>
+              </html>
+            `);
+            newWindow.document.close();
+            downloadSuccess = true;
+          }
+        } catch (windowErr) {
+          console.error('New window method failed:', windowErr);
+        }
+      }
+
+      if (!downloadSuccess) {
+        throw new Error('All download methods failed. Please try a different browser or disable popup blockers.');
+      }
     } catch (err) {
-      alert('Failed to export PDF: ' + err.message);
+      console.error('PDF export error:', err);
+      const errorMsg = 'Failed to export PDF: ' + (err.message || 'Unknown error');
+      setErrorMessage(errorMsg);
+      alert(errorMsg + '\n\nTry using Chrome browser or disabling browser extensions.');
+    } finally {
+      setIsGenerating(false);
     }
   };
 
@@ -502,19 +757,24 @@ function ExportPanel({
     <div className="export-panel">
       <h3>Save / Export</h3>
       <div className="export-buttons">
-        <button onClick={handleSave} disabled={disabled || !grid}>
-          Save to JSON
+        <button onClick={handleSave} disabled={disabled || !grid || isSaving}>
+          {isSaving ? 'Saving...' : 'Save to JSON'}
         </button>
-        <button onClick={handleLoad}>
+        <button onClick={handleLoad} disabled={isSaving}>
           Load from JSON
         </button>
-        <button onClick={handleOpenModal} disabled={disabled || !grid}>
+        <button onClick={handleOpenModal} disabled={disabled || !grid || isSaving}>
           Export PDF
         </button>
-        <button onClick={handleExportWords} disabled={disabled || !grid}>
+        <button onClick={handleExportWords} disabled={disabled || !grid || isSaving}>
           Export Words
         </button>
       </div>
+      {errorMessage && (
+        <p className="export-error" style={{ color: '#c00', fontSize: '0.85em', marginTop: '0.5em' }}>
+          {errorMessage}
+        </p>
+      )}
 
       {showModal && (
         <div className="pdf-modal-overlay" onClick={handleCloseModal}>
@@ -596,7 +856,16 @@ function ExportPanel({
 
               <div className="pdf-preview-panel">
                 {isGenerating && !previewUrl ? (
-                  <div className="pdf-preview-loading">Generating preview...</div>
+                  <div className="pdf-preview-loading">
+                    <div>Generating preview...</div>
+                    <div style={{ fontSize: '0.85em', marginTop: '0.5em', opacity: 0.7 }}>
+                      This may take a moment for large grids
+                    </div>
+                  </div>
+                ) : errorMessage ? (
+                  <div className="pdf-preview-loading" style={{ color: '#c00' }}>
+                    {errorMessage}
+                  </div>
                 ) : previewUrl ? (
                   <iframe
                     src={previewUrl}

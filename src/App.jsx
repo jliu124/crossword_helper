@@ -31,6 +31,9 @@ function App() {
   // Pencil marks (tentative letters)
   const [pencilMarks, setPencilMarks] = useState({});
 
+  // Highlighted word (when clicking on clue)
+  const [highlightedWord, setHighlightedWord] = useState(null);
+
   // PDF export settings
   const [pdfSettings, setPdfSettings] = useState({
     layout: 'same-page',    // 'same-page' | 'separate'
@@ -412,6 +415,7 @@ function App() {
             onShift={shiftGrid}
             pencilMarks={pencilMarks}
             onPencilChange={handlePencilChange}
+            highlightedWord={highlightedWord}
           />
 
           <ClueEditor
@@ -421,6 +425,9 @@ function App() {
             displayNames={displayNames}
             onClueChange={handleClueChange}
             onDisplayNameChange={handleDisplayNameChange}
+            onWordClick={(word, direction, row, col) =>
+              setHighlightedWord({ word, direction, row, col })
+            }
           />
         </div>
       </main>

@@ -5,7 +5,7 @@
  * Display names (words in parentheses) are editable
  * Clues are keyed by word (not number) so they follow words when renumbered
  */
-function ClueEditor({ acrossWords, downWords, clues, displayNames, onClueChange, onDisplayNameChange }) {
+function ClueEditor({ acrossWords, downWords, clues, displayNames, onClueChange, onDisplayNameChange, onWordClick }) {
   // Get display name (with spaces) or fall back to the word itself
   const getDisplayName = (word) => displayNames?.[word] || word;
 
@@ -26,9 +26,15 @@ function ClueEditor({ acrossWords, downWords, clues, displayNames, onClueChange,
     <div className="clue-editor">
       <div className="clue-section">
         <h3>Across</h3>
-        {uniqueAcrossWords.map(({ number, word }) => (
+        {uniqueAcrossWords.map(({ number, word, row, col }) => (
           <div key={`across-${word}`} className="clue-row">
-            <span className="clue-number">{number}.</span>
+            <span
+              className="clue-number clickable"
+              onClick={() => onWordClick?.(word, 'across', row, col)}
+              title="Click to highlight in grid"
+            >
+              {number}.
+            </span>
             <input
               type="text"
               className="clue-word-input"
@@ -48,9 +54,15 @@ function ClueEditor({ acrossWords, downWords, clues, displayNames, onClueChange,
 
       <div className="clue-section">
         <h3>Down</h3>
-        {uniqueDownWords.map(({ number, word }) => (
+        {uniqueDownWords.map(({ number, word, row, col }) => (
           <div key={`down-${word}`} className="clue-row">
-            <span className="clue-number">{number}.</span>
+            <span
+              className="clue-number clickable"
+              onClick={() => onWordClick?.(word, 'down', row, col)}
+              title="Click to highlight in grid"
+            >
+              {number}.
+            </span>
             <input
               type="text"
               className="clue-word-input"

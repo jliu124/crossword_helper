@@ -10,7 +10,7 @@ import { forwardRef, useState, useRef, useEffect } from 'react';
  * - Word suggestions from Datamuse API for selected patterns
  */
 const CrosswordGrid = forwardRef(function CrosswordGrid(
-  { grid, cellNumbers, showLetters = true, onCellChange, canShift, onShift, pencilMarks = {}, onPencilChange },
+  { grid, cellNumbers, showLetters = true, onCellChange, canShift, onShift, pencilMarks = {}, onPencilChange, highlightedWord },
   ref
 ) {
   const [selectedCells, setSelectedCells] = useState(new Set());
@@ -498,11 +498,26 @@ const CrosswordGrid = forwardRef(function CrosswordGrid(
                 // Sort pencil marks alphabetically for consistent display
                 const sortedPencilMarks = pencilMark.split('').sort().join('');
 
+                // Check if cell is part of highlighted word
+                let isHighlighted = false;
+                if (highlightedWord) {
+                  const { word, direction, row: startRow, col: startCol } = highlightedWord;
+                  if (direction === 'across') {
+                    isHighlighted = rowIndex === startRow &&
+                      colIndex >= startCol &&
+                      colIndex < startCol + word.length;
+                  } else {
+                    isHighlighted = colIndex === startCol &&
+                      rowIndex >= startRow &&
+                      rowIndex < startRow + word.length;
+                  }
+                }
+
                 return (
                   <div
                     key={key}
                     ref={(el) => { cellRefs.current[key] = el; }}
-                    className={`grid-cell ${isBlack ? 'black' : 'white'} ${isSelected ? 'selected' : ''} editable`}
+                    className={`grid-cell ${isBlack ? 'black' : 'white'} ${isSelected ? 'selected' : ''} ${isHighlighted ? 'highlighted' : ''} editable`}
                     onMouseDown={(e) => handleMouseDown(e, rowIndex, colIndex)}
                     onMouseEnter={(e) => handleMouseEnter(e, rowIndex, colIndex)}
                   >
