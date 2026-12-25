@@ -26,6 +26,7 @@ function ExportPanel({
   const [filename, setFilename] = useState('crossword');
   const [cachedCanvases, setCachedCanvases] = useState(null);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [livePreview, setLivePreview] = useState(true);
 
   const getDisplayName = (word) => displayNames?.[word] || word;
 
@@ -491,32 +492,13 @@ function ExportPanel({
   const captureCanvases = useCallback(async () => {
     if (!gridRef?.current) return null;
 
-    // Calculate appropriate scale based on grid size to prevent memory issues
-    // Large grids (>30 cells) use lower scale to prevent crashes
-    const gridCells = (gridWidth || 15) * (gridHeight || 15);
-    let scale = 2;
-    if (gridCells > 900) {
-      scale = 1; // Very large grids
-    } else if (gridCells > 400) {
-      scale = 1.5; // Medium-large grids
-    }
-
-    const canvasOptions = {
-      backgroundColor: '#ffffff',
-      scale,
-      useCORS: true,
-      allowTaint: false,
-      logging: false,
-      // Increase timeout for slower devices
-      timeout: 30000,
-    };
-
     try {
-      // Add a small delay to let UI update
-      await new Promise(resolve => setTimeout(resolve, 100));
-
       const emptyCanvas = await html2canvas(gridRef.current, {
-        ...canvasOptions,
+        backgroundColor: '#ffffff',
+        scale: 2,
+        useCORS: true,
+        allowTaint: false,
+        logging: false,
         onclone: (clonedDoc) => {
           clonedDoc.querySelectorAll('.cell-letter')
             .forEach(el => (el.style.display = 'none'));
@@ -525,11 +507,12 @@ function ExportPanel({
         }
       });
 
-      // Small delay between captures to prevent memory pressure
-      await new Promise(resolve => setTimeout(resolve, 100));
-
       const filledCanvas = await html2canvas(gridRef.current, {
-        ...canvasOptions,
+        backgroundColor: '#ffffff',
+        scale: 2,
+        useCORS: true,
+        allowTaint: false,
+        logging: false,
         onclone: (clonedDoc) => {
           clonedDoc.querySelectorAll('.cell-letter')
             .forEach(el => (el.style.display = 'block'));
@@ -542,39 +525,17 @@ function ExportPanel({
         throw new Error('Canvas capture returned empty result');
       }
 
-      // Convert to data URLs with error handling
-      let emptyImgData, filledImgData;
-      try {
-        emptyImgData = emptyCanvas.toDataURL('image/png');
-        filledImgData = filledCanvas.toDataURL('image/png');
-      } catch (dataUrlErr) {
-        // Some browsers may have security restrictions on toDataURL
-        console.error('toDataURL error:', dataUrlErr);
-        throw new Error('Could not convert grid to image. This may be a browser security restriction.');
-      }
-
       return {
         emptyCanvas,
         filledCanvas,
-        emptyImgData,
-        filledImgData
+        emptyImgData: emptyCanvas.toDataURL('image/png'),
+        filledImgData: filledCanvas.toDataURL('image/png')
       };
     } catch (err) {
       console.error('html2canvas error:', err);
-
-      // Provide more helpful error messages
-      let errorMsg = 'Failed to capture grid image';
-      if (err.message?.includes('SecurityError') || err.message?.includes('security')) {
-        errorMsg = 'Browser security prevented image capture. Try using Chrome or Firefox.';
-      } else if (err.message?.includes('memory') || err.message?.includes('Memory')) {
-        errorMsg = 'Not enough memory to capture large grid. Try reducing grid size.';
-      } else if (err.message) {
-        errorMsg += ': ' + err.message;
-      }
-
-      throw new Error(errorMsg);
+      throw new Error('Failed to capture grid image: ' + (err.message || 'Unknown error'));
     }
-  }, [gridRef, gridWidth, gridHeight]);
+  }, [gridRef]);
 
   // Generate preview
   const generatePreview = useCallback(async () => {
@@ -656,11 +617,13 @@ function ExportPanel({
   };
 
   // Generate preview when canvases are ready or settings change
+  // Generate preview when canvases are ready or settings change
   useEffect(() => {
-    if (showModal && cachedCanvases) {
+    if (showModal && cachedCanvases && livePreview) {
       generatePreview();
     }
-  }, [showModal, cachedCanvases, generatePreview]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showModal, cachedCanvases, livePreview, pdfSettings?.layout, pdfSettings?.gridScale, pdfSettings?.fontSize, pdfSettings?.clueColumns, filename]);
 
   // Cleanup on modal close
   const handleCloseModal = () => {
@@ -845,17 +808,33 @@ function ExportPanel({
                   </select>
                 </label>
 
+                <label className="checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: '0.5em' }}>
+                  <input
+                    type="checkbox"
+                    checked={livePreview}
+                    onChange={(e) => setLivePreview(e.target.checked)}
+                  />
+                  Live preview {!livePreview && <span style={{ fontSize: '0.8em', opacity: 0.7 }}>(faster)</span>}
+                </label>
+
                 <button
                   className="download-btn"
                   onClick={handleDownload}
-                  disabled={isGenerating}
+                  disabled={isGenerating || !cachedCanvases}
                 >
                   {isGenerating ? 'Generating...' : 'Download PDF'}
                 </button>
               </div>
 
               <div className="pdf-preview-panel">
-                {isGenerating && !previewUrl ? (
+                {!livePreview ? (
+                  <div className="pdf-preview-loading">
+                    <div>Live preview disabled</div>
+                    <div style={{ fontSize: '0.85em', marginTop: '0.5em', opacity: 0.7 }}>
+                      Click "Download PDF" to generate and download
+                    </div>
+                  </div>
+                ) : isGenerating && !previewUrl ? (
                   <div className="pdf-preview-loading">
                     <div>Generating preview...</div>
                     <div style={{ fontSize: '0.85em', marginTop: '0.5em', opacity: 0.7 }}>
